@@ -103,6 +103,32 @@ class TestEmailAndPhoneDetection:
         types = [f.type for f in result.findings]
         assert "phone_number" in types
 
+    def test_phone_number_spans_include_parentheses_and_country_code(self):
+        cases = {
+            "Call (415) 555-0132 now": "(415) 555-0132",
+            "Call (415)555-0132 now": "(415)555-0132",
+            "Call +1 (415) 555-0132": "+1 (415) 555-0132",
+            "Call 415.555.0132": "415.555.0132",
+        }
+        for text, expected in cases.items():
+            phones = [
+                text[f.start : f.end]
+                for f in scan_regex_only(text).findings
+                if f.type == "phone_number"
+            ]
+            assert phones == [expected], text
+
+
+class TestAwsSecretKey:
+    def test_detects_mixed_case_secret(self):
+        result = scan_regex_only("secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY here")
+        assert "aws_secret_key" in [f.type for f in result.findings]
+
+    def test_hex_digest_is_not_a_secret(self):
+        # A git commit SHA-1 is 40 chars of [0-9a-f] -- it is not a credential.
+        result = scan_regex_only("fixed in commit da39a3ee5e6b4b0d3255bfef95601890afd80709")
+        assert "aws_secret_key" not in [f.type for f in result.findings]
+
 
 class TestNoFalsePositivesOnCleanText:
     def test_clean_text_has_no_findings(self):

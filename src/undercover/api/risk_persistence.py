@@ -1,5 +1,5 @@
 """Shared logic for persisting a risk assessment and firing its side
-effects (alerting, audit logging).
+effects (alerting, audit logging), plus case-status changes.
 
 Used by both POST /risk/assessments (the client already computed the
 assessment) and POST /report/email (the server computes it from raw
@@ -11,14 +11,13 @@ nothing about where the assessment came from.
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from fastapi import Request
 from sqlalchemy.orm import Session
 
 from undercover.alerting import AlertManager, AssessmentLike, build_alert
 from undercover.api import models
-from undercover.api.audit import record_audit_event
+from undercover.api.audit import safe_record_audit_event
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +27,7 @@ def persist_risk_assessment(
     request: Request,
     assessment_data: AssessmentLike,
     source: str,
-    sender_email: Optional[str],
+    sender_email: str | None,
     audit_action: str = "risk_assessment.created",
 ) -> models.RiskAssessment:
     assessment = models.RiskAssessment(
@@ -54,16 +53,36 @@ def persist_risk_assessment(
     except Exception:
         logger.exception("Alerting failed for risk assessment id=%s", assessment.id)
 
-    try:
-        record_audit_event(
-            db,
-            action=audit_action,
-            resource_type="risk_assessment",
-            resource_id=assessment.id,
-            source_ip=request.client.host if request.client else None,
-            detail=f"source={source!r}, risk_level={assessment.risk_level!r}",
-        )
-    except Exception:
-        logger.exception("Audit logging failed for risk assessment id=%s", assessment.id)
+    safe_record_audit_event(
+        db,
+        request,
+        action=audit_action,
+        resource_type="risk_assessment",
+        resource_id=assessment.id,
+        detail=f"source={source!r}, risk_level={assessment.risk_level!r}",
+    )
 
+    return assessment
+
+
+def change_case_status(
+    db: Session,
+    request: Request,
+    assessment: models.RiskAssessment,
+    new_status: str,
+    via: str = "api",
+) -> models.RiskAssessment:
+    previous_status = assessment.status
+    assessment.status = new_status
+    db.commit()
+    db.refresh(assessment)
+
+    safe_record_audit_event(
+        db,
+        request,
+        action="risk_assessment.status_changed",
+        resource_type="risk_assessment",
+        resource_id=assessment.id,
+        detail=f"status: {previous_status!r} -> {new_status!r} (via {via})",
+    )
     return assessment

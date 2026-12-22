@@ -8,10 +8,37 @@ messages scored, and how regular their sending times are.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
-from statistics import pstdev
-from typing import Iterable, TypedDict
+from typing import TypedDict
+
+# Circular stddev is unbounded as sends approach a uniform spread across the
+# day; cap it at the linear stddev of a uniform 0-23 spread (~6.9h) so one
+# perfectly-random sender can't dominate the feature's scale.
+_MAX_HOUR_STDDEV = 6.92
+
+
+def circular_hour_stddev(hours: list[int]) -> float:
+    """Standard deviation of send hours on a 24h clock, in hours.
+
+    A linear stddev treats 23:00 and 00:00 as 23 hours apart, so a sender
+    who reliably mails around midnight would look maximally irregular.
+    This uses the circular (angular) standard deviation instead.
+    """
+    if len(hours) < 2:
+        return 0.0
+    angles = [2 * math.pi * h / 24 for h in hours]
+    mean_cos = sum(math.cos(a) for a in angles) / len(angles)
+    mean_sin = sum(math.sin(a) for a in angles) / len(angles)
+    resultant = math.hypot(mean_cos, mean_sin)
+    if resultant >= 1.0:
+        return 0.0
+    if resultant <= 0.0:
+        return _MAX_HOUR_STDDEV
+    stddev = math.sqrt(-2 * math.log(resultant)) * 24 / (2 * math.pi)
+    return min(stddev, _MAX_HOUR_STDDEV)
 
 
 class AnalysisRecord(TypedDict):
@@ -73,7 +100,7 @@ def extract_sender_features(records: Iterable[AnalysisRecord]) -> list[SenderFea
                 max_combined_score=max(scores),
                 phishing_ratio=verdicts.count("phishing") / count,
                 suspicious_ratio=verdicts.count("suspicious") / count,
-                send_hour_stddev=pstdev(hours) if count > 1 else 0.0,
+                send_hour_stddev=circular_hour_stddev(hours),
             )
         )
     return features

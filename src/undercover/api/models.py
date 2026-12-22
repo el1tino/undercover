@@ -33,7 +33,7 @@ class DlpScan(Base):
         DateTime(timezone=True), default=_utcnow
     )
 
-    findings: Mapped[list["DlpFinding"]] = relationship(
+    findings: Mapped[list[DlpFinding]] = relationship(
         back_populates="scan", cascade="all, delete-orphan"
     )
 
@@ -55,7 +55,7 @@ class DlpFinding(Base):
     source: Mapped[str] = mapped_column(String(20))  # "regex" | "ner"
     confidence: Mapped[float] = mapped_column(Float)
 
-    scan: Mapped["DlpScan"] = relationship(back_populates="findings")
+    scan: Mapped[DlpScan] = relationship(back_populates="findings")
 
 
 class PhishingAnalysis(Base):
@@ -75,7 +75,7 @@ class PhishingAnalysis(Base):
         DateTime(timezone=True), default=_utcnow
     )
 
-    rule_hits: Mapped[list["PhishingRuleHit"]] = relationship(
+    rule_hits: Mapped[list[PhishingRuleHit]] = relationship(
         back_populates="analysis", cascade="all, delete-orphan"
     )
 
@@ -93,7 +93,7 @@ class PhishingRuleHit(Base):
     description: Mapped[str] = mapped_column(Text)
     weight: Mapped[float] = mapped_column(Float)
 
-    analysis: Mapped["PhishingAnalysis"] = relationship(back_populates="rule_hits")
+    analysis: Mapped[PhishingAnalysis] = relationship(back_populates="rule_hits")
 
     @property
     def mitre_techniques(self) -> list[dict]:
@@ -120,7 +120,7 @@ class RiskAssessment(Base):
         DateTime(timezone=True), default=_utcnow
     )
 
-    factors: Mapped[list["RiskFactor"]] = relationship(
+    factors: Mapped[list[RiskFactor]] = relationship(
         back_populates="assessment", cascade="all, delete-orphan"
     )
 
@@ -135,7 +135,7 @@ class RiskFactor(Base):
     value: Mapped[float] = mapped_column(Float)
     detail: Mapped[str] = mapped_column(Text)
 
-    assessment: Mapped["RiskAssessment"] = relationship(back_populates="factors")
+    assessment: Mapped[RiskAssessment] = relationship(back_populates="factors")
 
 
 class AuditLogEntry(Base):

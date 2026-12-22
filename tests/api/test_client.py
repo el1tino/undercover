@@ -7,7 +7,6 @@ runs when the `api` extra is installed).
 
 import pytest
 
-from undercover.api import client as client_module
 from undercover.api.client import ApiClient, ApiClientError, is_available
 
 

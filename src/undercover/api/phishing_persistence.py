@@ -10,16 +10,14 @@ result came from.
 
 from __future__ import annotations
 
-import logging
-from typing import Optional, Protocol, Sequence
+from collections.abc import Sequence
+from typing import Protocol
 
 from fastapi import Request
 from sqlalchemy.orm import Session
 
 from undercover.api import models
-from undercover.api.audit import record_audit_event
-
-logger = logging.getLogger(__name__)
+from undercover.api.audit import safe_record_audit_event
 
 
 class RuleHitLike(Protocol):
@@ -36,8 +34,8 @@ class PhishingResultLike(Protocol):
     verdict: str
     combined_score: float
     rule_score: float
-    ml_score: Optional[float]
-    ml_skip_reason: Optional[str]
+    ml_score: float | None
+    ml_skip_reason: str | None
     rule_hits: Sequence[RuleHitLike]
 
 
@@ -46,7 +44,7 @@ def persist_phishing_analysis(
     request: Request,
     result: PhishingResultLike,
     source: str,
-    sender_email: Optional[str],
+    sender_email: str | None,
     audit_action: str = "phishing_analysis.created",
 ) -> models.PhishingAnalysis:
     analysis = models.PhishingAnalysis(
@@ -66,16 +64,13 @@ def persist_phishing_analysis(
     db.commit()
     db.refresh(analysis)
 
-    try:
-        record_audit_event(
-            db,
-            action=audit_action,
-            resource_type="phishing_analysis",
-            resource_id=analysis.id,
-            source_ip=request.client.host if request.client else None,
-            detail=f"source={source!r}, verdict={analysis.verdict!r}",
-        )
-    except Exception:
-        logger.exception("Audit logging failed for phishing analysis id=%s", analysis.id)
+    safe_record_audit_event(
+        db,
+        request,
+        action=audit_action,
+        resource_type="phishing_analysis",
+        resource_id=analysis.id,
+        detail=f"source={source!r}, verdict={analysis.verdict!r}",
+    )
 
     return analysis

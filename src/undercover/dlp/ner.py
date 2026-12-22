@@ -8,7 +8,7 @@ NER never pay the import cost or need the model installed.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from spacy.language import Language
@@ -25,8 +25,8 @@ PII_ENTITY_LABELS = {
 }
 
 _MODEL_NAME = "en_core_web_sm"
-_nlp: Optional["Language"] = None
-_load_error: Optional[str] = None
+_nlp: Language | None = None
+_load_error: str | None = None
 
 
 def is_available() -> bool:
@@ -34,13 +34,13 @@ def is_available() -> bool:
     return _get_pipeline() is not None
 
 
-def load_error() -> Optional[str]:
+def load_error() -> str | None:
     """Return a human-readable reason NER is unavailable, if any."""
     _get_pipeline()
     return _load_error
 
 
-def _get_pipeline() -> Optional["Language"]:
+def _get_pipeline() -> Language | None:
     global _nlp, _load_error
     if _nlp is not None:
         return _nlp

@@ -52,3 +52,10 @@ def test_submit_to_unreachable_api_warns_but_does_not_crash(tmp_path, capsys):
     captured = capsys.readouterr()
     assert exit_code == 0
     assert "Warning: could not submit to API" in captured.err
+
+
+def test_missing_file_is_a_clean_usage_error(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["--no-ner", "does-not-exist.txt"])
+    assert exc.value.code == 2
+    assert "cannot read 'does-not-exist.txt'" in capsys.readouterr().err

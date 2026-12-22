@@ -134,3 +134,20 @@ class TestAttachmentParsing:
         msg = EmailMessage.from_raw(stdlib_msg.as_string())
         filenames = {a.filename for a in msg.attachments}
         assert filenames == {"a.bin", "b.bin"}
+
+
+class TestLinkExtraction:
+    def test_trailing_sentence_punctuation_is_stripped(self):
+        raw = (
+            "From: a@example.com\nSubject: hi\n\n"
+            "See (https://example.com/page). Or http://1.2.3.4, or https://foo.xyz."
+        )
+        msg = EmailMessage.from_raw(raw)
+        assert msg.links == ["http://1.2.3.4", "https://example.com/page", "https://foo.xyz"]
+
+    def test_stripped_links_trigger_link_rules(self):
+        from undercover.phishing.rules import check_suspicious_links
+
+        raw = "From: a@example.com\nSubject: hi\n\nLog in at http://1.2.3.4, quickly."
+        hits = check_suspicious_links(EmailMessage.from_raw(raw))
+        assert any(h.name == "link_ip_host" for h in hits)

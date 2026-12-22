@@ -10,11 +10,11 @@ about rather than letting crash a scan that already succeeded locally.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 
-_load_error: Optional[str] = None
+_load_error: str | None = None
 _import_checked = False
 
 
@@ -22,11 +22,11 @@ def is_available() -> bool:
     return _check_import() is None
 
 
-def load_error() -> Optional[str]:
+def load_error() -> str | None:
     return _check_import()
 
 
-def _check_import() -> Optional[str]:
+def _check_import() -> str | None:
     global _load_error, _import_checked
     if _import_checked:
         return _load_error
@@ -55,7 +55,7 @@ class ApiClient:
         return self._post("/dlp/scans", {"source": source, **result.to_dict()})
 
     def submit_phishing_analysis(
-        self, source: str, result, sender_email: Optional[str] = None
+        self, source: str, result, sender_email: str | None = None
     ) -> dict:
         """Submit a undercover.phishing.detector.PhishingResult. Returns the
         created record. sender_email is stored separately from the detection
@@ -68,7 +68,7 @@ class ApiClient:
         return self._get("/anomaly/senders", params={"contamination": contamination})
 
     def submit_risk_assessment(
-        self, source: str, assessment, sender_email: Optional[str] = None
+        self, source: str, assessment, sender_email: str | None = None
     ) -> dict:
         """Submit a undercover.risk.scoring.RiskAssessment. Returns the
         created record."""
@@ -89,7 +89,7 @@ class ApiClient:
             raise ApiClientError(f"Failed to reach {url}: {exc}") from exc
         return response.json()
 
-    def _get(self, path: str, params: Optional[dict[str, Any]] = None) -> dict:
+    def _get(self, path: str, params: dict[str, Any] | None = None) -> dict:
         if not is_available():
             raise ApiClientError(load_error())
 

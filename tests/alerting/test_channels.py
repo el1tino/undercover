@@ -161,3 +161,15 @@ class TestSlackChannel:
             make_alert(sender_email=None)
         )
         assert "sender:" not in captured["json"]["text"]
+
+
+class TestSlackEscaping:
+    def test_attacker_controlled_fields_cannot_inject_mrkdwn(self):
+        alert = make_alert(
+            source="<!channel> invoice.eml",
+            sender_email="<http://evil.example|support@bank.com>",
+        )
+        text = SlackChannel(url="https://hooks.slack.invalid/x")._format_text(alert)
+        assert "<!channel>" not in text
+        assert "<http://evil.example" not in text
+        assert "&lt;!channel&gt;" in text

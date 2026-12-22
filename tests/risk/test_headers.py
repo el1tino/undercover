@@ -63,11 +63,25 @@ class TestAnalyzeHeaders:
         assert score == 1.0
         assert "DMARC" in detail
 
-    def test_spf_fail(self):
-        raw = _raw("mx.example.com; spf=fail; dkim=pass; dmarc=pass")
+    def test_spf_fail_without_dmarc(self):
+        raw = _raw("mx.example.com; spf=fail; dkim=pass")
         report = analyze_headers(raw)
         score, _ = report.risk_contribution()
         assert score == 0.7
+
+    def test_dkim_fail_with_dmarc_none(self):
+        raw = _raw("mx.example.com; spf=pass; dkim=fail; dmarc=none")
+        report = analyze_headers(raw)
+        score, _ = report.risk_contribution()
+        assert score == 0.7
+
+    def test_spf_fail_under_dmarc_pass_is_low_risk(self):
+        # Typical of forwarded/mailing-list mail: SPF breaks, DKIM and DMARC hold.
+        raw = _raw("mx.example.com; spf=fail; dkim=pass; dmarc=pass")
+        report = analyze_headers(raw)
+        score, detail = report.risk_contribution()
+        assert score == 0.1
+        assert "DMARC passed" in detail
 
     def test_inconclusive_results(self):
         raw = _raw("mx.example.com; spf=softfail; dkim=neutral")

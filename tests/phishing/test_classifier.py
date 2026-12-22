@@ -44,7 +44,7 @@ class TestAvailable:
         assert phishing_score > ham_score
 
     def test_save_and_load_round_trip(self, tmp_path):
-        from undercover.phishing.classifier import save_model, load_model, train
+        from undercover.phishing.classifier import load_model, save_model, train
 
         pipeline = train()
         model_path = tmp_path / "model.joblib"
@@ -54,3 +54,25 @@ class TestAvailable:
         clf = PhishingClassifier(model_path=model_path)
         assert clf.is_ready() is True
         assert loaded.predict(["test"])[0] in {"phishing", "ham"}
+
+
+class TestModelPath:
+    def test_missing_model_path_raises(self, tmp_path):
+        pytest.importorskip("sklearn")
+        from undercover.phishing.classifier import PhishingClassifier
+
+        with pytest.raises(FileNotFoundError):
+            PhishingClassifier(model_path=tmp_path / "nope.joblib")
+
+    def test_default_pipeline_is_trained_once(self, monkeypatch):
+        pytest.importorskip("sklearn")
+        from undercover.phishing import classifier
+
+        classifier._default_pipeline.cache_clear()
+        calls = []
+        real_train = classifier.train
+        monkeypatch.setattr(classifier, "train", lambda: calls.append(1) or real_train())
+        classifier.PhishingClassifier()
+        classifier.PhishingClassifier()
+        assert len(calls) == 1
+        classifier._default_pipeline.cache_clear()

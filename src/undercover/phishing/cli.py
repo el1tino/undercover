@@ -9,15 +9,9 @@ import sys
 from pathlib import Path
 
 from undercover.api.client import DEFAULT_API_URL, ApiClient, ApiClientError
+from undercover.cli_io import read_input, source_label
 from undercover.phishing.detector import PhishingDetector
 from undercover.phishing.email_message import EmailMessage
-
-
-def _read_input(path: str | None) -> str:
-    if path is None or path == "-":
-        return sys.stdin.read()
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        return f.read()
 
 
 def _print_human(result, source_label: str) -> None:
@@ -106,19 +100,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    source_label = args.path if args.path and args.path != "-" else "<stdin>"
-    raw = _read_input(args.path)
+    source = source_label(args.path)
+    raw = read_input(args.path, parser)
     msg = EmailMessage.from_raw(raw)
+    if args.model is not None and not args.no_ml and not args.model.is_file():
+        parser.error(f"model file not found: {args.model}")
     detector = PhishingDetector(use_ml=not args.no_ml, model_path=args.model)
     result = detector.analyze(msg)
 
     if args.json:
         print(json.dumps(result.to_dict(), indent=2))
     else:
-        _print_human(result, source_label)
+        _print_human(result, source)
 
     if args.submit:
-        _submit(args.api_url, source_label, result, msg.sender_email or None)
+        _submit(args.api_url, source, result, msg.sender_email or None)
 
     if args.fail_on_detect and result.verdict != "clean":
         return 1

@@ -107,50 +107,77 @@ class TestAuditLogging:
         assert len(entries) == 2
 
 
-class TestAuditFailureIsolation:
-    def test_broken_audit_logging_does_not_break_dlp_submission(self, client, monkeypatch):
-        def exploding_record_audit_event(*args, **kwargs):
-            raise RuntimeError("simulated audit logging failure")
+@pytest.fixture()
+def exploding_audit(monkeypatch):
+    """Fail before the audit write touches the session."""
 
-        monkeypatch.setattr(
-            "undercover.api.routes.dlp.record_audit_event", exploding_record_audit_event
-        )
+    def exploding_record_audit_event(*args, **kwargs):
+        raise RuntimeError("simulated audit logging failure")
+
+    monkeypatch.setattr("undercover.api.audit.record_audit_event", exploding_record_audit_event)
+
+
+@pytest.fixture()
+def audit_commit_fails(monkeypatch):
+    """Fail *inside* the audit commit (NOT NULL violation on `action`), which
+    leaves the session needing a rollback before the response can be built."""
+    from undercover.api import audit
+
+    real = audit.record_audit_event
+
+    def failing_record_audit_event(db, **kwargs):
+        return real(db, **{**kwargs, "action": None})
+
+    monkeypatch.setattr(audit, "record_audit_event", failing_record_audit_event)
+
+
+PHISHING_PAYLOAD = {
+    "source": "phishing.eml",
+    "verdict": "clean",
+    "combined_score": 0.0,
+    "rule_score": 0.0,
+    "rule_hits": [{"name": "urgency_language", "description": "x", "weight": 0.15}],
+}
+RISK_PAYLOAD = {
+    "source": "clean.eml",
+    "risk_score": 0.1,
+    "risk_level": "low",
+    "factors": [{"name": "dlp", "weight": 0.2, "value": 0.1, "detail": "d"}],
+}
+
+
+@pytest.mark.parametrize("failure", ["exploding_audit", "audit_commit_fails"])
+class TestAuditFailureIsolation:
+    def test_dlp_submission_still_succeeds(self, client, failure, request):
+        request.getfixturevalue(failure)
         resp = client.post(
             "/dlp/scans", json={"source": "email.txt", "findings": [], "ner_ran": False}
         )
         assert resp.status_code == 201
+        assert resp.json()["source"] == "email.txt"
 
-    def test_broken_audit_logging_does_not_break_phishing_submission(
-        self, client, monkeypatch
-    ):
-        def exploding_record_audit_event(*args, **kwargs):
-            raise RuntimeError("simulated audit logging failure")
-
-        monkeypatch.setattr(
-            "undercover.api.phishing_persistence.record_audit_event",
-            exploding_record_audit_event,
-        )
-        resp = client.post(
-            "/phishing/analyses",
-            json={
-                "source": "phishing.eml",
-                "verdict": "clean",
-                "combined_score": 0.0,
-                "rule_score": 0.0,
-                "rule_hits": [],
-            },
-        )
+    def test_phishing_submission_still_succeeds(self, client, failure, request):
+        request.getfixturevalue(failure)
+        resp = client.post("/phishing/analyses", json=PHISHING_PAYLOAD)
         assert resp.status_code == 201
+        assert resp.json()["rule_hits"][0]["name"] == "urgency_language"
 
-    def test_broken_audit_logging_does_not_break_risk_submission(self, client, monkeypatch):
-        def exploding_record_audit_event(*args, **kwargs):
-            raise RuntimeError("simulated audit logging failure")
-
-        monkeypatch.setattr(
-            "undercover.api.risk_persistence.record_audit_event", exploding_record_audit_event
-        )
-        resp = client.post(
-            "/risk/assessments",
-            json={"source": "clean.eml", "risk_score": 0.0, "risk_level": "low", "factors": []},
-        )
+    def test_risk_submission_still_succeeds(self, client, failure, request):
+        request.getfixturevalue(failure)
+        resp = client.post("/risk/assessments", json=RISK_PAYLOAD)
         assert resp.status_code == 201
+        assert resp.json()["factors"][0]["name"] == "dlp"
+
+    def test_status_change_still_succeeds(self, client, failure, request):
+        assessment_id = client.post("/risk/assessments", json=RISK_PAYLOAD).json()["id"]
+        request.getfixturevalue(failure)
+        resp = client.patch(
+            f"/risk/assessments/{assessment_id}/status", json={"status": "resolved"}
+        )
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "resolved"
+
+    def test_failed_audit_writes_leave_no_partial_entries(self, client, failure, request):
+        request.getfixturevalue(failure)
+        client.post("/risk/assessments", json=RISK_PAYLOAD)
+        assert client.get("/audit/log").json() == []

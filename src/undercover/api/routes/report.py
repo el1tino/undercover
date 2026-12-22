@@ -26,12 +26,11 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
-from undercover.anomaly.detector import AnomalyDetector
-from undercover.anomaly.features import extract_sender_features
-from undercover.api import models, schemas
+from undercover.api import schemas
 from undercover.api.database import get_db
 from undercover.api.phishing_persistence import persist_phishing_analysis
 from undercover.api.risk_persistence import persist_risk_assessment
+from undercover.api.sender_history import sender_is_anomalous as _sender_is_anomalous
 from undercover.dlp.scanner import DLPScanner
 from undercover.phishing.detector import PhishingDetector
 from undercover.phishing.email_message import EmailMessage
@@ -39,29 +38,6 @@ from undercover.risk.headers import analyze_headers
 from undercover.risk.scoring import assess_risk
 
 router = APIRouter(prefix="/report", tags=["report"])
-
-
-def _sender_is_anomalous(db: Session, sender_email: str | None) -> bool | None:
-    if not sender_email:
-        return None
-    rows = (
-        db.query(models.PhishingAnalysis)
-        .filter(models.PhishingAnalysis.sender_email.isnot(None))
-        .all()
-    )
-    records = [
-        {
-            "sender_email": r.sender_email,
-            "verdict": r.verdict,
-            "combined_score": r.combined_score,
-            "created_at": r.created_at,
-        }
-        for r in rows
-    ]
-    features = extract_sender_features(records)
-    report = AnomalyDetector().detect(features)
-    row = next((f for f in report.results if f.sender_email == sender_email), None)
-    return row.is_anomaly if row else None
 
 
 @router.post("/email", response_model=schemas.EmailReportResponse, status_code=201)

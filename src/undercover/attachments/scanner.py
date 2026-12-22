@@ -3,8 +3,6 @@ per attachment, and summarizes a batch of verdicts for risk scoring."""
 
 from __future__ import annotations
 
-from typing import Optional
-
 from undercover.attachments.malwarebazaar import MalwareBazaarClient
 from undercover.attachments.results import AttachmentVerdict
 from undercover.attachments.virustotal import VirusTotalClient
@@ -15,7 +13,7 @@ class AttachmentScanner:
     """Checks each attachment's hash against every configured source."""
 
     def __init__(
-        self, vt_api_key: Optional[str] = None, mb_api_key: Optional[str] = None
+        self, vt_api_key: str | None = None, mb_api_key: str | None = None
     ):
         self.vt_client = VirusTotalClient(api_key=vt_api_key)
         self.mb_client = MalwareBazaarClient(api_key=mb_api_key)

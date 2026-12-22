@@ -10,7 +10,6 @@ HTML forms.
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -19,14 +18,11 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from undercover.anomaly.detector import AnomalyDetector
-from undercover.anomaly.features import extract_sender_features
 from undercover.api import models, schemas
-from undercover.api.audit import record_audit_event
 from undercover.api.database import get_db
+from undercover.api.risk_persistence import change_case_status
+from undercover.api.sender_history import sender_anomaly_report
 from undercover.mitre import techniques_for_rule_hit
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ui", tags=["ui"])
 
@@ -37,7 +33,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent.parent / "templa
 def cases_list(
     request: Request,
     status: schemas.CaseStatus | None = None,
-    risk_level: str | None = None,
+    risk_level: schemas.RiskLevel | None = None,
     db: Session = Depends(get_db),
 ):
     query = db.query(models.RiskAssessment)
@@ -87,23 +83,7 @@ def update_case_status_form(
     if status not in schemas.CASE_STATUSES:
         raise HTTPException(status_code=400, detail=f"Invalid status: {status!r}")
 
-    previous_status = case.status
-    case.status = status
-    db.commit()
-
-    try:
-        record_audit_event(
-            db,
-            action="risk_assessment.status_changed",
-            resource_type="risk_assessment",
-            resource_id=case.id,
-            source_ip=request.client.host if request.client else None,
-            detail=f"status: {previous_status!r} -> {status!r} (via UI)",
-        )
-    except Exception:
-        logger.exception(
-            "Audit logging failed for status change on risk assessment id=%s", case.id
-        )
+    change_case_status(db, request, case, status, via="UI")
 
     return RedirectResponse(url=f"/ui/cases/{case_id}", status_code=303)
 
@@ -146,21 +126,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         technique_counts.items(), key=lambda item: item[1]["count"], reverse=True
     )
 
-    sender_rows = (
-        db.query(models.PhishingAnalysis)
-        .filter(models.PhishingAnalysis.sender_email.isnot(None))
-        .all()
-    )
-    records = [
-        {
-            "sender_email": r.sender_email,
-            "verdict": r.verdict,
-            "combined_score": r.combined_score,
-            "created_at": r.created_at,
-        }
-        for r in sender_rows
-    ]
-    anomaly_report = AnomalyDetector().detect(extract_sender_features(records))
+    anomaly_report = sender_anomaly_report(db)
     top_anomalous_senders = [r for r in anomaly_report.results if r.is_anomaly][:5]
 
     recent_cases = (

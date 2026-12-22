@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 from undercover.phishing.classifier import PhishingClassifier
 from undercover.phishing.email_message import EmailMessage
@@ -24,8 +23,8 @@ SUSPICIOUS_THRESHOLD = 0.35
 class PhishingResult:
     rule_hits: list[RuleHit]
     rule_score: float
-    ml_score: Optional[float]
-    ml_skip_reason: Optional[str]
+    ml_score: float | None
+    ml_skip_reason: str | None
     combined_score: float
     verdict: str  # "clean" | "suspicious" | "phishing"
 
@@ -62,15 +61,15 @@ def _verdict_for(score: float) -> str:
 class PhishingDetector:
     """Runs the rule engine, and optionally the ML classifier, on a message."""
 
-    def __init__(self, use_ml: bool = True, model_path: Optional[Path] = None):
+    def __init__(self, use_ml: bool = True, model_path: Path | None = None):
         self.rule_engine = RuleEngine()
         self.classifier = PhishingClassifier(model_path=model_path) if use_ml else None
 
     def analyze(self, msg: EmailMessage) -> PhishingResult:
         evaluation = self.rule_engine.evaluate(msg)
 
-        ml_score: Optional[float] = None
-        ml_skip_reason: Optional[str] = None
+        ml_score: float | None = None
+        ml_skip_reason: str | None = None
         if self.classifier is not None:
             if self.classifier.is_ready():
                 ml_score = self.classifier.predict_proba(msg.full_text)

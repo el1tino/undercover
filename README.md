@@ -28,20 +28,25 @@ cd undercover
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Every extra in one shot (dev tools + all optional features)
-pip install -e ".[dev,ner,phishing,api,anomaly,attachments,alerting]"
-python -m spacy download en_core_web_sm   # needed for the [ner] extra to actually load a model
+# Every optional feature plus dev tools (`all` = phishing, api, anomaly,
+# attachments, alerting)
+pip install -e ".[dev,all]"
+
+# Optional: spaCy NER for names/addresses (needs a separate model download)
+pip install -e ".[ner]"
+python -m spacy download en_core_web_sm
 ```
 
 Run the test suite:
 
 ```bash
-pytest -q -rs   # 269 passed, 8 skipped with every extra installed above
+pytest -q -rs     # 327 passed, 8 skipped with [dev,all]
+ruff check src tests
 
 # Or with just the core + dev extras, to see the project degrade gracefully
-# without the optional ML/NER/API dependencies:
+# without the optional ML/NER/API dependencies (in a fresh venv):
 pip install -e ".[dev]"
-pytest -q -rs   # 177 passed, 44 skipped
+pytest -q -rs     # 197 passed, 50 skipped
 ```
 
 Start the API and open the web UI:
@@ -64,6 +69,10 @@ undercover-risk examples/sample_emails/phishing_example.eml    # Phase 5: unifie
 undercover-risk --submit examples/sample_emails/phishing_example.eml
 undercover-anomaly   # Phase 4: per-sender anomaly report, once a few analyses are submitted
 ```
+
+CI (`.github/workflows/ci.yml`) runs the lint plus the full suite on
+Python 3.10-3.13, and the minimal-install suite, on pull requests and
+pushes to `main`.
 
 Load the browser extension (needs the API running from above):
 `chrome://extensions` -> enable **Developer mode** -> **Load unpacked**
@@ -426,6 +435,8 @@ was verified end-to-end with Playwright driving a real Chromium load.
 ```
 src/undercover/
 ├── cli.py         # CLI entry point (undercover)
+├── cli_io.py      # input handling shared by the CLIs
+├── mitre.py       # ATT&CK technique mapping
 ├── dlp/           # Phase 1 -- implemented
 ├── phishing/      # Phase 2 -- implemented
 ├── api/           # Phase 3 -- implemented

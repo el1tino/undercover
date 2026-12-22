@@ -126,5 +126,6 @@ graceful-failure path) and one that runs when it's installed
 - **No de-duplication.** Submitting the same scan twice creates two
   rows. Phase 4's anomaly work and Phase 5's risk scoring will want a
   content hash or idempotency key to avoid double-counting.
-- **No pagination cursor, just offset/limit.** Fine at this scale;
-  would need revisiting before this held a large production dataset.
+- **No pagination cursor, just offset/limit** (`limit` is capped at
+  500). Fine at this scale; would need revisiting before this held a
+  large production dataset.

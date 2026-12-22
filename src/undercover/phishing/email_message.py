@@ -19,6 +19,13 @@ def _strip_html(markup: str) -> str:
 
 
 _LINK_RE = re.compile(r"https?://[^\s\"'<>]+")
+# Sentence punctuation that commonly trails a URL in prose ("see http://x.com.")
+# but is never meaningful at the end of one.
+_TRAILING_PUNCTUATION = ".,;:!?)]}"
+
+
+def _extract_links(text: str) -> set[str]:
+    return {link.rstrip(_TRAILING_PUNCTUATION) for link in _LINK_RE.findall(text)}
 _ANCHOR_RE = re.compile(
     r"(?is)<a\b[^>]*\bhref\s*=\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>"
 )
@@ -49,7 +56,7 @@ class EmailMessage:
     attachments: list[Attachment] = field(default_factory=list)
 
     @classmethod
-    def from_raw(cls, raw: str) -> "EmailMessage":
+    def from_raw(cls, raw: str) -> EmailMessage:
         """Parse a raw RFC 5322 message (headers + body, MIME or plain)."""
         msg = email.message_from_string(raw, policy=email.policy.default)
 
@@ -73,10 +80,10 @@ class EmailMessage:
         else:
             body = ""
 
-        links = sorted(set(_LINK_RE.findall(body)))
+        link_set = _extract_links(body)
         anchors: list[tuple[str, str]] = []
         if body_html:
-            links = sorted(set(links) | set(_LINK_RE.findall(body_html)))
+            link_set |= _extract_links(body_html)
             for href, visible in _ANCHOR_RE.findall(body_html):
                 anchors.append((_strip_html(visible), href.strip()))
 
@@ -107,7 +114,7 @@ class EmailMessage:
             subject=subject,
             body=body,
             body_html=body_html,
-            links=links,
+            links=sorted(link_set),
             anchors=anchors,
             attachments=attachments,
         )

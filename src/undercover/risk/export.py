@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import json
 
+from undercover import __version__
 from undercover.risk.scoring import RiskAssessment
 
 CEF_VENDOR = "undercover"
 CEF_PRODUCT = "SecurityScanner"
-CEF_VERSION = "0.1.0"
+CEF_VERSION = __version__
 CEF_SIGNATURE_ID = "risk-assessment"
 CEF_NAME = "Email risk assessment"
 

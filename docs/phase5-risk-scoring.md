@@ -29,6 +29,20 @@ undercover-risk --submit suspect_email.eml         # store it via the API
    -- new in this phase. Parses the `Authentication-Results` header
    (RFC 8601) a message already carries for its SPF/DKIM/DMARC
    verdicts, plus whether a `DKIM-Signature` header is present at all.
+   Contribution, highest-priority rule first:
+
+   | Header state | Value |
+   |---|---|
+   | `dmarc=fail` | 1.0 |
+   | SPF, DKIM and DMARC all `pass` | 0.0 |
+   | `dmarc=pass`, but SPF or DKIM didn't | 0.1 |
+   | `spf=fail` or `dkim=fail`, no DMARC pass | 0.7 |
+   | no `Authentication-Results` header | 0.3 |
+   | anything else (softfail, neutral, none...) | 0.4 |
+
+   A DMARC pass outranks an individual SPF/DKIM failure because DMARC
+   only requires *one* of them to pass aligned -- SPF breaking under a
+   DMARC pass is the normal signature of forwarded or mailing-list mail.
 4. **Sender anomaly** (`undercover.anomaly` via the API) -- from Phase 4.
    `undercover-risk` calls `GET /anomaly/senders` and checks whether
    this message's sender is in the flagged list.

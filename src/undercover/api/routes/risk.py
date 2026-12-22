@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import logging
-
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from undercover.api import models, schemas
-from undercover.api.audit import record_audit_event
 from undercover.api.database import get_db
-from undercover.api.risk_persistence import persist_risk_assessment
-
-logger = logging.getLogger(__name__)
+from undercover.api.risk_persistence import change_case_status, persist_risk_assessment
+from undercover.api.schemas import MAX_PAGE_SIZE
 
 router = APIRouter(prefix="/risk", tags=["risk"])
 
@@ -28,10 +24,10 @@ def create_assessment(
 
 @router.get("/assessments", response_model=list[schemas.RiskAssessmentSummary])
 def list_assessments(
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(0, ge=0),
     status: schemas.CaseStatus | None = None,
-    risk_level: str | None = None,
+    risk_level: schemas.RiskLevel | None = None,
     db: Session = Depends(get_db),
 ) -> list[models.RiskAssessment]:
     query = db.query(models.RiskAssessment)
@@ -68,24 +64,4 @@ def update_assessment_status(
     if assessment is None:
         raise HTTPException(status_code=404, detail="Assessment not found")
 
-    previous_status = assessment.status
-    assessment.status = payload.status
-    db.commit()
-    db.refresh(assessment)
-
-    try:
-        record_audit_event(
-            db,
-            action="risk_assessment.status_changed",
-            resource_type="risk_assessment",
-            resource_id=assessment.id,
-            source_ip=request.client.host if request.client else None,
-            detail=f"status: {previous_status!r} -> {payload.status!r}",
-        )
-    except Exception:
-        logger.exception(
-            "Audit logging failed for status change on risk assessment id=%s",
-            assessment.id,
-        )
-
-    return assessment
+    return change_case_status(db, request, assessment, payload.status, via="API")

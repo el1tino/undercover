@@ -14,12 +14,20 @@ two independent signals:
    - **Suspicious links** -- links to a raw IP address, known URL
      shorteners, high-abuse TLDs (`.top`, `.zip`, `.xyz`, ...), and
      (for HTML mail) anchor text that names one domain while the
-     `href` points at another.
+     `href` points at another. Only link text that itself looks like
+     a domain or URL counts ("Click here" claims nothing), and `www.`
+     or subdomain differences within one site aren't mismatches --
+     `paypal.com` -> `paypal.com.evil.net` still is.
    - **Spoofed display names** -- a display name referencing a known
      brand (PayPal, Amazon, Microsoft, IRS, ...) whose sender domain
      doesn't actually belong to that brand.
    - **Sender / Reply-To mismatch** -- the `From` and `Reply-To`
      headers point at different domains.
+
+   Phrase and brand checks match whole words only, so "purchase" doesn't
+   trip the Chase brand check and "contact now" isn't "act now". Trailing
+   sentence punctuation is stripped from extracted links, so
+   `http://1.2.3.4,` still counts as an IP-host link.
 
    Each hit carries a weight; hit weights sum into a 0-1 rule score
    (capped at 1.0).

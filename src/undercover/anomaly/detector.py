@@ -10,7 +10,6 @@ result (via AnomalyReport.skip_reason) rather than raising.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 from undercover.anomaly.features import SenderFeatures
 
@@ -18,7 +17,11 @@ from undercover.anomaly.features import SenderFeatures
 # be an outlier from); this is a floor for the report to be worth trusting.
 MIN_SENDERS = 3
 
-_load_error: Optional[str] = None
+# IsolationForest only accepts contamination in (0, 0.5].
+DEFAULT_CONTAMINATION = 0.2
+MAX_CONTAMINATION = 0.5
+
+_load_error: str | None = None
 _import_checked = False
 
 
@@ -26,11 +29,11 @@ def is_available() -> bool:
     return _check_import() is None
 
 
-def load_error() -> Optional[str]:
+def load_error() -> str | None:
     return _check_import()
 
 
-def _check_import() -> Optional[str]:
+def _check_import() -> str | None:
     global _load_error, _import_checked
     if _import_checked:
         return _load_error
@@ -56,7 +59,7 @@ class AnomalyResult:
 @dataclass(frozen=True)
 class AnomalyReport:
     results: list[AnomalyResult]
-    skip_reason: Optional[str] = None
+    skip_reason: str | None = None
 
 
 class AnomalyDetector:
@@ -70,7 +73,11 @@ class AnomalyDetector:
     docs/phase4-anomaly-detection.md.
     """
 
-    def __init__(self, contamination: float = 0.2, random_state: int = 42):
+    def __init__(self, contamination: float = DEFAULT_CONTAMINATION, random_state: int = 42):
+        if not 0 < contamination <= MAX_CONTAMINATION:
+            raise ValueError(
+                f"contamination must be in (0, {MAX_CONTAMINATION}], got {contamination}"
+            )
         self.contamination = contamination
         self.random_state = random_state
 
@@ -105,7 +112,7 @@ class AnomalyDetector:
                 anomaly_score=float(-score),
                 features=feat,
             )
-            for feat, score, pred in zip(features, raw_scores, predictions)
+            for feat, score, pred in zip(features, raw_scores, predictions, strict=True)
         ]
         results.sort(key=lambda r: r.anomaly_score, reverse=True)
         return AnomalyReport(results=results, skip_reason=None)

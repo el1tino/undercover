@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Optional
 
 from undercover.alerting._httpx_support import is_available, load_error
 from undercover.alerting.alert import Alert
@@ -20,6 +19,14 @@ _SEVERITY_EMOJI = {
     "medium": ":large_orange_diamond:",
     "low": ":white_check_mark:",
 }
+
+
+def _slack_escape(text: str) -> str:
+    """Escape Slack mrkdwn control characters. Source names and sender
+    addresses come from attacker-controlled email headers; unescaped, a
+    `From:` of `<!channel>` would ping the channel and `<http://x|text>`
+    would plant a disguised link in the alert itself."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 @dataclass(frozen=True)
@@ -33,7 +40,7 @@ class AlertResult:
 class WebhookChannel:
     """POSTs a generic JSON payload to a configured URL."""
 
-    def __init__(self, url: Optional[str] = None, timeout: float = 10.0):
+    def __init__(self, url: str | None = None, timeout: float = 10.0):
         self.url = url or os.environ.get("UNDERCOVER_ALERT_WEBHOOK_URL")
         self.timeout = timeout
 
@@ -72,7 +79,7 @@ class WebhookChannel:
 class SlackChannel:
     """POSTs a formatted message to a Slack incoming webhook."""
 
-    def __init__(self, url: Optional[str] = None, timeout: float = 10.0):
+    def __init__(self, url: str | None = None, timeout: float = 10.0):
         self.url = url or os.environ.get("UNDERCOVER_SLACK_WEBHOOK_URL")
         self.timeout = timeout
 
@@ -82,12 +89,12 @@ class SlackChannel:
     def _format_text(self, alert: Alert) -> str:
         emoji = _SEVERITY_EMOJI.get(alert.risk_level, "")
         text = (
-            f"{emoji} *{alert.title}*\n{alert.message}\n"
+            f"{emoji} *{_slack_escape(alert.title)}*\n{_slack_escape(alert.message)}\n"
             f"Risk: *{alert.risk_level.upper()}* ({alert.risk_score:.2f}) "
-            f"-- source: `{alert.source}`"
+            f"-- source: `{_slack_escape(alert.source)}`"
         )
         if alert.sender_email:
-            text += f" -- sender: `{alert.sender_email}`"
+            text += f" -- sender: `{_slack_escape(alert.sender_email)}`"
         return text
 
     def send(self, alert: Alert) -> AlertResult:

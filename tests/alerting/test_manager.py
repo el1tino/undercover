@@ -85,3 +85,13 @@ class TestMaybeAlert:
         results = manager.maybe_alert(make_alert(risk_level="high"))
         by_channel = {r.channel: r.delivered for r in results}
         assert by_channel == {"webhook": True, "slack": False}
+
+
+class TestThresholdNormalization:
+    def test_threshold_is_case_insensitive(self, monkeypatch):
+        monkeypatch.setenv("UNDERCOVER_ALERT_THRESHOLD", " Medium ")
+        assert AlertManager(channels=[]).threshold == "medium"
+
+    def test_unknown_threshold_falls_back_to_default(self, monkeypatch):
+        monkeypatch.setenv("UNDERCOVER_ALERT_THRESHOLD", "hihg")
+        assert AlertManager(channels=[]).threshold == "high"

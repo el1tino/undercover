@@ -3,6 +3,8 @@
 import io
 import json
 
+import pytest
+
 from undercover.phishing.cli import main
 
 RAW_CLEAN_EMAIL = (
@@ -71,3 +73,12 @@ def test_submit_to_unreachable_api_warns_but_does_not_crash(tmp_path, capsys):
     captured = capsys.readouterr()
     assert exit_code == 0
     assert "Warning: could not submit to API" in captured.err
+
+
+def test_missing_model_file_is_a_clean_usage_error(tmp_path, capsys):
+    sample = tmp_path / "m.eml"
+    sample.write_text("From: a@example.com\nSubject: hi\n\nhello")
+    with pytest.raises(SystemExit) as exc:
+        main(["--model", str(tmp_path / "missing.joblib"), str(sample)])
+    assert exc.value.code == 2
+    assert "model file not found" in capsys.readouterr().err

@@ -8,8 +8,8 @@ right (e.g. digit strings that fail the Luhn checksum).
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional
 
 
 def luhn_checksum(digits: str) -> bool:
@@ -33,23 +33,29 @@ def _validate_credit_card(match: re.Match) -> bool:
 
 def _validate_ssn(match: re.Match) -> bool:
     area, group, serial = match.group(1), match.group(2), match.group(3)
+    # Never-issued ranges per SSA rules: area 000/666/9xx, group 00, serial 0000.
     if area in ("000", "666") or area.startswith("9"):
         return False
-    if group == "00" or serial == "0000":
-        return False
-    return True
+    return group != "00" and serial != "0000"
 
 
 def _validate_ip(match: re.Match) -> bool:
     return all(0 <= int(octet) <= 255 for octet in match.groups())
 
 
+def _validate_aws_secret(match: re.Match) -> bool:
+    # Real secrets are random base64 and so virtually always mix cases;
+    # single-case strings of this length are hex digests (git SHAs, SHA-1s).
+    value = match.group(0)
+    return any(c.isupper() for c in value) and any(c.islower() for c in value)
+
+
 @dataclass(frozen=True)
 class PatternRule:
     name: str
     label: str
-    regex: "re.Pattern[str]"
-    validator: Optional[Callable[[re.Match], bool]] = None
+    regex: re.Pattern[str]
+    validator: Callable[[re.Match], bool] | None = None
     confidence: float = 0.9
 
 
@@ -77,8 +83,10 @@ PATTERNS: list[PatternRule] = [
     PatternRule(
         name="phone_number",
         label="Phone Number",
+        # The area code is either parenthesized or followed by a separator;
+        # a leading `\b` can't anchor before "(", so a lookbehind is used.
         regex=re.compile(
-            r"\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b"
+            r"(?<![\w+])(?:\+?1[-.\s]?)?(?:\(\d{3}\)\s?|\d{3}[-.\s])\d{3}[-.\s]\d{4}\b"
         ),
         confidence=0.55,
     ),
@@ -103,6 +111,7 @@ PATTERNS: list[PatternRule] = [
         regex=re.compile(
             r"(?<![A-Za-z0-9/+=])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])"
         ),
+        validator=_validate_aws_secret,
         confidence=0.3,
     ),
     PatternRule(

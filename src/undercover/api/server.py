@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from undercover import __version__
 from undercover.api.database import init_db
 from undercover.api.routes import anomaly, audit, dlp, phishing, report, risk, ui
 
@@ -29,7 +30,7 @@ def create_app() -> FastAPI:
             "submitted by the undercover CLI tools (`undercover --submit`, "
             "`undercover-phish --submit`)."
         ),
-        version="0.1.0",
+        version=__version__,
         lifespan=lifespan,
     )
 

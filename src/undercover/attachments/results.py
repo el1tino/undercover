@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 from undercover.phishing.email_message import Attachment
 
@@ -17,8 +16,8 @@ class HashLookupResult:
     found: bool  # True if the source had a record for this hash
     malicious: bool
     detail: str
-    malicious_engines: Optional[int] = None
-    total_engines: Optional[int] = None
+    malicious_engines: int | None = None
+    total_engines: int | None = None
 
 
 @dataclass(frozen=True)

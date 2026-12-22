@@ -13,7 +13,7 @@ undercover.anomaly.detector), just applied to *signals* instead.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from undercover.attachments.scanner import summarize_attachment_risk
 from undercover.risk.headers import HeaderAuthReport
@@ -77,7 +77,7 @@ def _risk_level_for(score: float) -> str:
     return "low"
 
 
-def _dlp_contribution(dlp_result: "ScanResult") -> tuple[float, str]:
+def _dlp_contribution(dlp_result: ScanResult) -> tuple[float, str]:
     """Noisy-OR over finding confidences: probability at least one finding
     is real, treating each as an independent (imperfect) piece of evidence."""
     if not dlp_result.findings:
@@ -90,11 +90,11 @@ def _dlp_contribution(dlp_result: "ScanResult") -> tuple[float, str]:
 
 
 def assess_risk(
-    dlp_result: Optional["ScanResult"] = None,
-    phishing_result: Optional["PhishingResult"] = None,
-    header_report: Optional[HeaderAuthReport] = None,
-    sender_is_anomalous: Optional[bool] = None,
-    attachment_verdicts: Optional[list["AttachmentVerdict"]] = None,
+    dlp_result: ScanResult | None = None,
+    phishing_result: PhishingResult | None = None,
+    header_report: HeaderAuthReport | None = None,
+    sender_is_anomalous: bool | None = None,
+    attachment_verdicts: list[AttachmentVerdict] | None = None,
 ) -> RiskAssessment:
     factors: list[RiskFactor] = []
 

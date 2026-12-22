@@ -151,3 +151,20 @@ class TestWithApiKey:
         self._client().lookup_hash(SHA256)
         assert SHA256 in captured["url"]
         assert captured["headers"]["x-apikey"] == "fake-key"
+
+
+@pytest.mark.skipif(not is_available(), reason="httpx is not installed")
+def test_invalid_json_is_reported_not_raised(monkeypatch):
+    import httpx
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            raise ValueError("Expecting value")
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **kw: FakeResponse())
+    result = VirusTotalClient(api_key="fake-key").lookup_hash("a" * 64)
+    assert result.attempted is True
+    assert result.found is False
+    assert "not valid JSON" in result.detail

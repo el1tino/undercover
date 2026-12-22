@@ -8,37 +8,23 @@ docs/architecture.md).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from undercover.anomaly.detector import AnomalyDetector
-from undercover.anomaly.features import extract_sender_features
-from undercover.api import models, schemas
+from undercover.anomaly.detector import DEFAULT_CONTAMINATION, MAX_CONTAMINATION
+from undercover.api import schemas
 from undercover.api.database import get_db
+from undercover.api.sender_history import sender_anomaly_report
 
 router = APIRouter(prefix="/anomaly", tags=["anomaly"])
 
 
 @router.get("/senders", response_model=schemas.AnomalyReportOut)
 def get_sender_anomalies(
-    contamination: float = 0.2, db: Session = Depends(get_db)
+    contamination: float = Query(DEFAULT_CONTAMINATION, gt=0, le=MAX_CONTAMINATION),
+    db: Session = Depends(get_db),
 ) -> schemas.AnomalyReportOut:
-    rows = (
-        db.query(models.PhishingAnalysis)
-        .filter(models.PhishingAnalysis.sender_email.isnot(None))
-        .all()
-    )
-    records = [
-        {
-            "sender_email": row.sender_email,
-            "verdict": row.verdict,
-            "combined_score": row.combined_score,
-            "created_at": row.created_at,
-        }
-        for row in rows
-    ]
-    features = extract_sender_features(records)
-    report = AnomalyDetector(contamination=contamination).detect(features)
+    report = sender_anomaly_report(db, contamination=contamination)
 
     return schemas.AnomalyReportOut(
         skip_reason=report.skip_reason,

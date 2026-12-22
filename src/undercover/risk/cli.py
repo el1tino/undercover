@@ -17,6 +17,7 @@ from undercover.alerting import AlertManager, build_alert
 from undercover.api.client import DEFAULT_API_URL, ApiClient, ApiClientError
 from undercover.attachments.results import AttachmentVerdict
 from undercover.attachments.scanner import AttachmentScanner
+from undercover.cli_io import read_input, source_label
 from undercover.dlp.scanner import DLPScanner
 from undercover.phishing.detector import PhishingDetector
 from undercover.phishing.email_message import EmailMessage
@@ -25,13 +26,6 @@ from undercover.risk.headers import HeaderAuthReport, analyze_headers
 from undercover.risk.scoring import RiskAssessment, assess_risk
 
 _LEVEL_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
-
-
-def _read_input(path: str | None) -> str:
-    if path is None or path == "-":
-        return sys.stdin.read()
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        return f.read()
 
 
 def _check_sender_anomaly(
@@ -186,8 +180,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    source_label = args.path if args.path and args.path != "-" else "<stdin>"
-    raw = _read_input(args.path)
+    source = source_label(args.path)
+    raw = read_input(args.path, parser)
 
     msg = EmailMessage.from_raw(raw)
     sender_email = msg.sender_email or None
@@ -218,14 +212,14 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.format == "json":
-        print(to_json(assessment, source_label, sender_email))
+        print(to_json(assessment, source, sender_email))
     elif args.format == "cef":
-        print(to_cef(assessment, source_label, sender_email))
+        print(to_cef(assessment, source, sender_email))
     else:
         _print_human(
             assessment,
             header_report,
-            source_label,
+            source,
             anomaly_skip_reason,
             attachment_verdicts,
             phishing_result.rule_hits,
@@ -235,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         client = ApiClient(base_url=args.api_url)
         try:
             response = client.submit_risk_assessment(
-                source_label, assessment, sender_email=sender_email
+                source, assessment, sender_email=sender_email
             )
             print(
                 f"Submitted to API: risk assessment id={response.get('id')}",
@@ -252,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
         else:
-            alert = build_alert(assessment, source_label, sender_email)
+            alert = build_alert(assessment, source, sender_email)
             results = AlertManager(threshold=args.alert_threshold).maybe_alert(alert)
             if results is not None:
                 for result in results:
@@ -263,9 +257,11 @@ def main(argv: list[str] | None = None) -> int:
                             file=sys.stderr,
                         )
 
-    if args.fail_on_risk is not None:
-        if _LEVEL_ORDER[assessment.risk_level] >= _LEVEL_ORDER[args.fail_on_risk]:
-            return 1
+    if (
+        args.fail_on_risk is not None
+        and _LEVEL_ORDER[assessment.risk_level] >= _LEVEL_ORDER[args.fail_on_risk]
+    ):
+        return 1
     return 0
 
 

@@ -8,7 +8,7 @@ so the CLI client can submit `{"source": ..., **result.to_dict()}` directly.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,6 +17,15 @@ from pydantic import BaseModel, ConfigDict, Field
 CASE_STATUSES: tuple[str, ...] = ("open", "investigating", "resolved", "false_positive")
 CaseStatus = Literal["open", "investigating", "resolved", "false_positive"]
 RISK_LEVELS: tuple[str, ...] = ("low", "medium", "high", "critical")
+RiskLevel = Literal["low", "medium", "high", "critical"]
+Verdict = Literal["clean", "suspicious", "phishing"]
+
+MAX_PAGE_SIZE = 500
+# Generous for real mail (most providers cap messages at 25-50 MB including
+# base64-inflated attachments) while still refusing absurd request bodies.
+MAX_RAW_EMAIL_CHARS = 50_000_000
+
+Score = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 class DlpFindingIn(BaseModel):
@@ -26,7 +35,7 @@ class DlpFindingIn(BaseModel):
     start: int
     end: int
     source: str
-    confidence: float
+    confidence: Score
 
 
 class DlpFindingOut(DlpFindingIn):
@@ -84,10 +93,10 @@ class PhishingRuleHitOut(PhishingRuleHitIn):
 class PhishingAnalysisCreate(BaseModel):
     source: str = Field(..., max_length=500)
     sender_email: str | None = Field(default=None, max_length=320)
-    verdict: str
-    combined_score: float
-    rule_score: float
-    ml_score: float | None = None
+    verdict: Verdict
+    combined_score: Score
+    rule_score: Score
+    ml_score: Score | None = None
     ml_skip_reason: str | None = None
     rule_hits: list[PhishingRuleHitIn] = Field(default_factory=list)
 
@@ -137,8 +146,8 @@ class AnomalyReportOut(BaseModel):
 
 class RiskFactorIn(BaseModel):
     name: str
-    weight: float
-    value: float
+    weight: Score
+    value: Score
     detail: str
 
 
@@ -151,8 +160,8 @@ class RiskFactorOut(RiskFactorIn):
 class RiskAssessmentCreate(BaseModel):
     source: str = Field(..., max_length=500)
     sender_email: str | None = Field(default=None, max_length=320)
-    risk_score: float
-    risk_level: str
+    risk_score: Score
+    risk_level: RiskLevel
     factors: list[RiskFactorIn] = Field(default_factory=list)
 
 
@@ -199,7 +208,7 @@ class AuditLogEntryOut(BaseModel):
 
 class EmailReportRequest(BaseModel):
     source: str = Field(..., max_length=500)
-    raw_email: str
+    raw_email: str = Field(..., min_length=1, max_length=MAX_RAW_EMAIL_CHARS)
     use_ner: bool = False
     use_ml: bool = True
     check_anomaly: bool = True

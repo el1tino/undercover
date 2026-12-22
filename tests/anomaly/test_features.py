@@ -81,6 +81,27 @@ class TestAggregation:
         features = extract_sender_features(records)
         assert features[0].send_hour_stddev > 0.0
 
+    def test_hours_around_midnight_are_regular(self):
+        # 23:00 and 01:00 are two hours apart on a clock, not 22.
+        midnight = [
+            record("a@x.com", "clean", 0.1, hour=h, day=i + 1)
+            for i, h in enumerate([23, 0, 1, 23, 0])
+        ]
+        midday = [
+            record("b@x.com", "clean", 0.1, hour=h, day=i + 1)
+            for i, h in enumerate([11, 12, 13, 11, 12])
+        ]
+        by_sender = {f.sender_email: f for f in extract_sender_features(midnight + midday)}
+        assert by_sender["a@x.com"].send_hour_stddev < 1.5
+        assert abs(
+            by_sender["a@x.com"].send_hour_stddev - by_sender["b@x.com"].send_hour_stddev
+        ) < 1e-9
+
+    def test_uniform_spread_is_capped(self):
+        records = [record("a@x.com", "clean", 0.1, hour=h, day=1) for h in range(0, 24, 6)]
+        stddev = extract_sender_features(records)[0].send_hour_stddev
+        assert 6.0 < stddev <= 6.92
+
     def test_to_vector_length_and_order(self):
         records = [record("a@x.com", "phishing", 0.7)]
         f = extract_sender_features(records)[0]

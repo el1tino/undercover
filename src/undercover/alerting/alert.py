@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Optional, Protocol, Sequence
+from typing import Protocol
 
 
 class FactorLike(Protocol):
@@ -33,11 +34,11 @@ class Alert:
     risk_level: str
     risk_score: float
     source: str
-    sender_email: Optional[str] = None
+    sender_email: str | None = None
 
 
 def build_alert(
-    assessment: AssessmentLike, source: str, sender_email: Optional[str] = None
+    assessment: AssessmentLike, source: str, sender_email: str | None = None
 ) -> Alert:
     """Summarize a risk assessment's top contributing factors into an Alert."""
     top_factors = sorted(assessment.factors, key=lambda f: f.value, reverse=True)[:3]

@@ -33,7 +33,10 @@ undercover-anomaly
    - `send_hour_stddev` -- spread of the hour-of-day their messages
      were submitted at (a very low spread across many messages can
      indicate scripted/bot-like sending; a real analysis would also
-     want day-of-week and inter-arrival time, left for later)
+     want day-of-week and inter-arrival time, left for later). This is
+     a *circular* standard deviation on a 24-hour clock, so a sender
+     who mails at 23:00 and 01:00 reads as two hours apart rather than
+     twenty-two; it's capped at ~6.9h, the spread of a uniform day.
 
 2. **`undercover.anomaly.detector.AnomalyDetector`** fits a scikit-learn
    `IsolationForest` over the resulting feature vectors and flags

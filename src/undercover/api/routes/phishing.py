@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from undercover.api import models, schemas
 from undercover.api.database import get_db
 from undercover.api.phishing_persistence import persist_phishing_analysis
+from undercover.api.schemas import MAX_PAGE_SIZE
 
 router = APIRouter(prefix="/phishing", tags=["phishing"])
 
@@ -23,7 +24,9 @@ def create_analysis(
 
 @router.get("/analyses", response_model=list[schemas.PhishingAnalysisSummary])
 def list_analyses(
-    limit: int = 50, offset: int = 0, db: Session = Depends(get_db)
+    limit: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
 ) -> list[models.PhishingAnalysis]:
     return (
         db.query(models.PhishingAnalysis)

@@ -27,6 +27,10 @@ def make_message(**overrides) -> EmailMessage:
 
 
 class TestUrgencyLanguage:
+    def test_phrase_must_match_as_whole_words(self):
+        msg = make_message(body="Please contact now if anything looks off.")
+        assert check_urgency_language(msg) == []
+
     def test_detects_urgency_phrase(self):
         msg = make_message(body="Please verify your account immediately.")
         hits = check_urgency_language(msg)
@@ -78,6 +82,30 @@ class TestSuspiciousLinks:
         msg = make_message(links=["https://example.com/docs"])
         assert check_suspicious_links(msg) == []
 
+    def test_non_domain_anchor_text_is_not_a_mismatch(self):
+        msg = make_message(anchors=[("Click here", "https://acme.com/x")])
+        assert check_suspicious_links(msg) == []
+
+    def test_www_and_subdomain_differences_are_not_mismatches(self):
+        msg = make_message(
+            anchors=[
+                ("paypal.com", "https://www.paypal.com/signin"),
+                ("www.acme.com", "https://acme.com/"),
+                ("acme.com", "https://login.acme.com/"),
+            ]
+        )
+        assert check_suspicious_links(msg) == []
+
+    def test_lookalike_suffix_is_still_a_mismatch(self):
+        msg = make_message(anchors=[("paypal.com", "https://paypal.com.evil.net/login")])
+        hits = check_suspicious_links(msg)
+        assert any(h.name == "link_anchor_mismatch" for h in hits)
+
+    def test_url_shaped_anchor_text_is_compared(self):
+        msg = make_message(anchors=[("https://bank.com/login", "https://evil.example/")])
+        hits = check_suspicious_links(msg)
+        assert any(h.name == "link_anchor_mismatch" for h in hits)
+
 
 class TestSpoofedDisplayName:
     def test_flags_brand_name_with_wrong_domain(self):
@@ -97,6 +125,12 @@ class TestSpoofedDisplayName:
     def test_no_hit_when_no_brand_referenced(self):
         msg = make_message(sender_display_name="Jane Doe", sender_email="jane@acme.com")
         assert check_spoofed_display_name(msg) == []
+
+    def test_brand_must_match_as_a_whole_word(self):
+        # "purchase" contains "chase", "first" contains "irs"
+        for name in ("Purchase Dept", "First National Office", "Snapple Fans"):
+            msg = make_message(sender_display_name=name, sender_email="team@acme.com")
+            assert check_spoofed_display_name(msg) == [], name
 
 
 class TestSenderReplyToMismatch:

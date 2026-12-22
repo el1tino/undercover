@@ -31,6 +31,7 @@ class TestCasesList:
 
         resp = client.get("/ui/cases", params={"status": "open"})
         assert "open.eml" in resp.text
+        assert f'href="/ui/cases/{open_id}"' in resp.text
         assert "resolved.eml" not in resp.text
 
     def test_filters_by_risk_level(self, client):

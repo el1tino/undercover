@@ -8,14 +8,8 @@ import os
 import sys
 
 from undercover.api.client import DEFAULT_API_URL, ApiClient, ApiClientError
+from undercover.cli_io import read_input, source_label
 from undercover.dlp.scanner import DLPScanner, ScanResult
-
-
-def _read_input(path: str | None) -> str:
-    if path is None or path == "-":
-        return sys.stdin.read()
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
-        return f.read()
 
 
 def _print_human(result: ScanResult, source_label: str) -> None:
@@ -90,18 +84,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    source_label = args.path if args.path and args.path != "-" else "<stdin>"
-    text = _read_input(args.path)
+    source = source_label(args.path)
+    text = read_input(args.path, parser)
     scanner = DLPScanner(use_ner=not args.no_ner)
     result = scanner.scan(text)
 
     if args.json:
         print(json.dumps(result.to_dict(), indent=2))
     else:
-        _print_human(result, source_label)
+        _print_human(result, source)
 
     if args.submit:
-        _submit(args.api_url, source_label, result)
+        _submit(args.api_url, source, result)
 
     if args.fail_on_find and result.has_findings:
         return 1

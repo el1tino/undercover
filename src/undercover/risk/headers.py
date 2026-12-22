@@ -53,10 +53,15 @@ class HeaderAuthReport:
         }
         if results.get("dmarc") == "fail":
             return 1.0, "DMARC authentication failed"
-        if results.get("spf") == "fail" or results.get("dkim") == "fail":
-            return 0.7, "SPF or DKIM authentication failed"
         if results and all(v == "pass" for v in results.values()):
             return 0.0, "SPF/DKIM/DMARC all passed"
+        # DMARC passes if either SPF or DKIM passes *aligned*, so a single
+        # SPF/DKIM failure under a DMARC pass is normal (forwarding and
+        # mailing lists routinely break SPF) and shouldn't read as high risk.
+        if results.get("dmarc") == "pass":
+            return 0.1, "DMARC passed (SPF or DKIM did not, as is common for forwarded mail)"
+        if results.get("spf") == "fail" or results.get("dkim") == "fail":
+            return 0.7, "SPF or DKIM authentication failed"
         return 0.4, "SPF/DKIM/DMARC present but inconclusive"
 
 

@@ -14,7 +14,6 @@ the project -- rather than raising when it, or an API key, is missing.
 from __future__ import annotations
 
 import os
-from typing import Optional
 
 from undercover.attachments._httpx_support import is_available, load_error
 from undercover.attachments.results import HashLookupResult
@@ -23,7 +22,7 @@ API_BASE = "https://www.virustotal.com/api/v3"
 
 
 class VirusTotalClient:
-    def __init__(self, api_key: Optional[str] = None, timeout: float = 10.0):
+    def __init__(self, api_key: str | None = None, timeout: float = 10.0):
         self.api_key = api_key or os.environ.get("VT_API_KEY")
         self.timeout = timeout
 
@@ -66,7 +65,13 @@ class VirusTotalClient:
                 detail=f"VirusTotal returned HTTP {response.status_code}",
             )
 
-        attributes = response.json().get("data", {}).get("attributes", {})
+        try:
+            attributes = response.json().get("data", {}).get("attributes", {})
+        except ValueError:
+            return HashLookupResult(
+                source="virustotal", attempted=True, found=False, malicious=False,
+                detail="VirusTotal returned a response that was not valid JSON",
+            )
         stats = attributes.get("last_analysis_stats", {})
         malicious_count = stats.get("malicious", 0)
         total = sum(stats.values()) if stats else 0

@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import logging
-
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from undercover.api import models, schemas
-from undercover.api.audit import record_audit_event
+from undercover.api.audit import safe_record_audit_event
 from undercover.api.database import get_db
-
-logger = logging.getLogger(__name__)
+from undercover.api.schemas import MAX_PAGE_SIZE
 
 router = APIRouter(prefix="/dlp", tags=["dlp"])
 
@@ -32,24 +29,23 @@ def create_scan(
     db.commit()
     db.refresh(scan)
 
-    try:
-        record_audit_event(
-            db,
-            action="dlp_scan.created",
-            resource_type="dlp_scan",
-            resource_id=scan.id,
-            source_ip=request.client.host if request.client else None,
-            detail=f"source={scan.source!r}, findings={scan.finding_count}",
-        )
-    except Exception:
-        logger.exception("Audit logging failed for dlp scan id=%s", scan.id)
+    safe_record_audit_event(
+        db,
+        request,
+        action="dlp_scan.created",
+        resource_type="dlp_scan",
+        resource_id=scan.id,
+        detail=f"source={scan.source!r}, findings={scan.finding_count}",
+    )
 
     return scan
 
 
 @router.get("/scans", response_model=list[schemas.DlpScanSummary])
 def list_scans(
-    limit: int = 50, offset: int = 0, db: Session = Depends(get_db)
+    limit: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
 ) -> list[models.DlpScan]:
     return (
         db.query(models.DlpScan)

@@ -106,11 +106,34 @@ def _matches_brand_domain(domain: str, allowed: set[str]) -> bool:
     return any(domain == d or domain.endswith(f".{d}") for d in allowed)
 
 
+def _contains_phrase(text: str, phrase: str) -> bool:
+    """Whole-word match, so 'chase' doesn't fire on 'purchase' or 'act now'
+    on 'contact now'."""
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
+
+
+# Link text only counts as a claimed destination if it looks like a
+# hostname or URL -- "Click here" or "Read more" claim nothing.
+_DOMAIN_LIKE_RE = re.compile(
+    r"^(?:https?://)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:[/:?#]\S*)?$",
+    re.IGNORECASE,
+)
+
+
+def _strip_www(domain: str) -> str:
+    return domain[4:] if domain.startswith("www.") else domain
+
+
+def _same_site(visible_domain: str, href_domain: str) -> bool:
+    a, b = _strip_www(visible_domain), _strip_www(href_domain)
+    return a == b or a.endswith(f".{b}") or b.endswith(f".{a}")
+
+
 def check_urgency_language(msg: EmailMessage) -> list[RuleHit]:
     text = f"{msg.subject}\n{msg.body}".lower()
     hits = []
     for phrase in URGENCY_PHRASES:
-        if phrase in text:
+        if _contains_phrase(text, phrase):
             hits.append(
                 RuleHit(
                     name="urgency_language",
@@ -124,7 +147,7 @@ def check_urgency_language(msg: EmailMessage) -> list[RuleHit]:
 def check_generic_greeting(msg: EmailMessage) -> list[RuleHit]:
     body_lower = msg.body.lower()
     for phrase in GENERIC_GREETINGS:
-        if phrase in body_lower:
+        if _contains_phrase(body_lower, phrase):
             return [
                 RuleHit(
                     name="generic_greeting",
@@ -171,9 +194,12 @@ def check_suspicious_links(msg: EmailMessage) -> list[RuleHit]:
             )
 
     for visible_text, href in msg.anchors:
+        visible_text = visible_text.strip()
+        if not _DOMAIN_LIKE_RE.match(visible_text):
+            continue
         href_domain = _domain_of_url(href)
         visible_domain = _domain_of_url(visible_text)
-        if visible_domain and href_domain and visible_domain != href_domain:
+        if visible_domain and href_domain and not _same_site(visible_domain, href_domain):
             hits.append(
                 RuleHit(
                     name="link_anchor_mismatch",
@@ -192,7 +218,7 @@ def check_spoofed_display_name(msg: EmailMessage) -> list[RuleHit]:
     sender_domain = _domain_of_email(msg.sender_email)
     hits = []
     for brand, allowed_domains in BRAND_DOMAINS.items():
-        if brand in display_name and not _matches_brand_domain(
+        if _contains_phrase(display_name, brand) and not _matches_brand_domain(
             sender_domain, allowed_domains
         ):
             hits.append(

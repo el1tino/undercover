@@ -10,6 +10,7 @@ the Manifest V3 extension described in docs/browser-extension.md.
 ```
 src/undercover/
 ├── cli.py              # Phase 1 entry point: `undercover` (DLP scan)
+├── cli_io.py            # read_input/source_label shared by every CLI
 ├── mitre.py             # ATT&CK technique registry + RuleHit-name -> technique mapping
 ├── dlp/
 │   ├── patterns.py     # regex rules + validators (Luhn, SSN checksum, IP)
@@ -27,9 +28,10 @@ src/undercover/
 │   ├── database.py                # SQLAlchemy engine/session, SQLite by default
 │   ├── models.py                   # DlpScan/Finding, PhishingAnalysis/RuleHit, RiskAssessment/Factor, AuditLogEntry
 │   ├── schemas.py                   # Pydantic request/response shapes
-│   ├── audit.py                      # record_audit_event, called from every mutating route
-│   ├── risk_persistence.py            # persist_risk_assessment: shared by /risk/assessments and /report/email
+│   ├── audit.py                      # safe_record_audit_event, called from every mutating route
+│   ├── risk_persistence.py            # persist_risk_assessment + change_case_status, shared across routes
 │   ├── phishing_persistence.py         # persist_phishing_analysis: shared the same way
+│   ├── sender_history.py               # per-sender anomaly report: shared by /anomaly, /report, /ui
 │   ├── templates/                       # Jinja2 templates for the /ui/* views (no external CDN)
 │   ├── routes/                           # dlp, phishing, anomaly, risk, audit, report, ui
 │   ├── server.py                          # FastAPI app (create_app, lifespan -> init_db)
@@ -187,9 +189,9 @@ src/undercover/
   action created" the way a call placed right after `db.refresh()`
   can. Three call sites (`dlp`, `phishing`, `risk` POST routes) is a
   small amount of duplication in exchange for that specificity, and
-  each is wrapped in the same try/except-and-log pattern as alerting
-  -- a broken audit write must never break the submission it's
-  auditing.
+  each goes through `safe_record_audit_event`, which logs and rolls
+  back on failure -- a broken audit write must never break the
+  submission it's auditing.
 - **Alerting is centralized in the API, not duplicated per CLI.**
   `POST /risk/assessments` calls `AlertManager().maybe_alert()` on
   every submission regardless of source, so a future dashboard or
